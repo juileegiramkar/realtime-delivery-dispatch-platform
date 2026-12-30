@@ -1,0 +1,60 @@
+# Settings that are the same in every service. Each application.yml imports this file.
+spring:
+  threads:
+    virtual:
+      # Keep this off on Java 21. The Kafka client blocks inside synchronized code while it reconnects, and there a
+      # virtual thread keeps its carrier thread. A few consumers are enough to freeze the whole service, HTTP too.
+      # Java 24 removed this limitation (JEP 491).
+      enabled: false
+  datasource:
+    username: ${DB_USERNAME:delivery}
+    password: ${DB_PASSWORD:delivery}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:15}
+  flyway:
+    locations: classpath:db/platform,classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+        max.block.ms: 5000
+    consumer:
+      group-id: ${spring.application.name}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      properties:
+        # Kafka's default is 45 s. After a crash, the partitions of the dead instance would stand still that long.
+        session.timeout.ms: 10000
+        heartbeat.interval.ms: 3000
+    listener:
+      concurrency: 3
+    admin:
+      # Topics are created when the broker comes up, even if the service started first.
+      fail-fast: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
