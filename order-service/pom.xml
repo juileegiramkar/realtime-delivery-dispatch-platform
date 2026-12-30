@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.delivery</groupId>
+    <artifactId>realtime-delivery-dispatch-platform</artifactId>
+    <version>1.0.0</version>
+  </parent>
+  <artifactId>order-service</artifactId>
+  <description>Creates and cancels orders, and follows them through delivery.</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.delivery</groupId>
+      <artifactId>platform-common</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>com.delivery</groupId>
+      <artifactId>platform-test-support</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>order-service</finalName>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>
