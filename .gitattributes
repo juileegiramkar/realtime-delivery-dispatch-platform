@@ -1,0 +1,5 @@
+# Scripts must keep Unix line endings, also when they are checked out on Windows.
+*.sh     text eol=lf
+*.lua    text eol=lf
+mvnw     text eol=lf
+*.cmd    text eol=crlf
