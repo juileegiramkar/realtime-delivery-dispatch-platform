@@ -1,0 +1,9 @@
+*
+!pom.xml
+!platform-common
+!platform-test-support
+!order-service
+!driver-service
+!dispatch-service
+!tracking-service
+**/target
