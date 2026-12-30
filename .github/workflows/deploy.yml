@@ -1,0 +1,73 @@
+name: Deploy to AWS
+
+# Only starts by hand. Create the AWS resources first, see infra/aws/README.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets AWS verify this workflow, so that no AWS key is stored in GitHub
+
+concurrency:
+  group: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the images
+        env:
+          IMAGE_PREFIX: ${{ steps.ecr.outputs.registry }}/${{ vars.AWS_NAME }}
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_attempt }}
+        run: |
+          docker compose build
+          docker compose push order-service driver-service dispatch-service tracking-service
+
+      - name: Start the new version on the server
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_attempt }}
+          REGION: ${{ vars.AWS_REGION }}
+          INSTANCE: ${{ vars.AWS_INSTANCE_ID }}
+          NAME: ${{ vars.AWS_NAME }}
+        run: |
+          cat > remote.sh <<SCRIPT
+          set -euo pipefail
+          export HOME=/root
+          cd /opt/delivery-platform
+          echo '$(base64 -w0 docker-compose.yml)' | base64 -d > docker-compose.yml
+          echo '$(base64 -w0 docker/create-databases.sql)' | base64 -d > docker/create-databases.sql
+          export IMAGE_PREFIX='$REGISTRY/$NAME' IMAGE_TAG='$IMAGE_TAG'
+          export DB_PASSWORD=\$(aws ssm get-parameter --region '$REGION' --name '/$NAME/db-password' \
+            --with-decryption --query Parameter.Value --output text)
+          aws ecr get-login-password --region '$REGION' | docker login --username AWS --password-stdin '$REGISTRY'
+          docker compose pull --quiet
+          docker compose up --detach --no-build --wait --remove-orphans
+          docker image prune --all --force
+          SCRIPT
+
+          parameters=$(jq -n --rawfile script remote.sh '{commands: [$script], executionTimeout: ["900"]}')
+          command=$(aws ssm send-command --instance-ids "$INSTANCE" --document-name AWS-RunShellScript \
+            --parameters "$parameters" --query Command.CommandId --output text)
+
+          status=Pending
+          while [[ "$status" =~ ^(Pending|InProgress|Delayed)$ ]]; do
+            sleep 10
+            status=$(aws ssm get-command-invocation --command-id "$command" --instance-id "$INSTANCE" \
+              --query Status --output text)
+            echo "$status"
+          done
+          aws ssm get-command-invocation --command-id "$command" --instance-id "$INSTANCE" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          [[ "$status" == Success ]]
